@@ -371,21 +371,41 @@ def run():
             return
         time.sleep(wait)
 
-
 def main():
-    # Never let a raw traceback reach the log: OCI errors embed OCIDs and URLs.
     try:
         run()
+
     except oci.exceptions.ServiceError as err:
+        print("========== OCI ERROR DETAILS ==========")
+        print("Failed operation:", getattr(err, "operation_name", None) or "Unknown")
+        print("HTTP status:", err.status)
+        print("Error code:", err.code)
+        print("Target service:", getattr(err, "target_service", None) or "Unknown")
+        print("=======================================")
+
         hint = ""
-        if err.status in (401, 404):
-            hint = " (check OCI_USER_OCID / OCI_TENANCY_OCID / OCI_FINGERPRINT / OCI_PRIVATE_KEY and policies)"
+
+        if err.status == 401:
+            hint = " (Check OCI credentials, fingerprint and private key)"
+
+        elif err.status == 404:
+            hint = " (Check IAM policies, compartment OCID and subnet OCID)"
+
+        elif err.status == 429:
+            hint = " (Too many requests. Wait before retrying.)"
+
         fail(describe_error(err) + hint)
+
     except oci.exceptions.InvalidConfig as err:
-        fields = err.args[0] if err.args and isinstance(err.args[0], dict) else {}
+        fields = (
+            err.args[0]
+            if err.args and isinstance(err.args[0], dict)
+            else {}
+        )
         fail(f"Invalid OCI config, check these secrets: {', '.join(fields) or 'unknown'}")
+
     except Exception as err:
-        fail(f"{type(err).__name__}: {err}")
+        fail(f"Unexpected error: {type(err).__name__}")
 
 
 if __name__ == "__main__":
